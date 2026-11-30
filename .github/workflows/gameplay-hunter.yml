@@ -178,17 +178,18 @@ jobs:
               if duration <= 0:
                   raise SystemExit("Video duration unavailable")
               saved = set()
+              review_times = (2, 6, 15, 30, 45, 60, 90, 120, 180, 240)
               for frame in container.decode(video):
                   seconds = float(frame.pts * frame.time_base) if frame.pts is not None else 0.0
-                  for target in (2, 6):
+                  for target in review_times:
                       if target not in saved and seconds >= target:
                           image = frame.to_image().convert("RGB")
                           image.thumbnail((720, 720))
-                          output = Path(frame_dir) / f"{source_id}-{target:02d}s.jpg"
+                          output = Path(frame_dir) / f"{source_id}-{target:03d}s.jpg"
                           image.save(output, format="JPEG", quality=88, optimize=True)
                           saved.add(target)
               if len(saved) < 2:
-                  raise SystemExit("Could not extract both requested visual review frames")
+                  raise SystemExit("Could not extract the requested visual review frames")
               result = {
                   "source_id": source_id, "title": title, "sha256": sha256,
                   "duration_seconds": round(float(duration), 3),
