@@ -343,3 +343,5 @@ jobs:
 # Word-timed HeyGen SRT for Minecraft Cave Game short; no ASR guessing for proper nouns.
 
 # Re-run queued Minecraft Cave Game short with HeyGen word-timed captions; private review only.
+
+# Retry the exact queued Minecraft Short after its timestamped SRT was saved in Supabase.
