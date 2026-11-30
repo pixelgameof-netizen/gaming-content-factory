@@ -54,8 +54,8 @@ jobs:
           requested = sys.argv[1].strip()
           games = [part.strip().casefold() for part in re.split(r"[,;\n]+", requested) if part.strip()]
           if not requested:
-              games = ["minecraft", "fortnite", "roblox", "grand theft auto", "counter-strike", "valorant"]
-          print("stage_curated_minecraft=" + ("true" if "minecraft" in games else "false"))
+              games = ["pubg mobile"]
+          print("stage_batch_gameplay=" + ("true" if (not requested or "pubg mobile" in games) else "false"))
           PY
       - name: Upload candidate catalog
         uses: actions/upload-artifact@v4
@@ -68,6 +68,8 @@ jobs:
       - name: Register candidate metadata in private Supabase catalog
         env:
           SUPABASE_URL: https://pyrrcfegucvxyxlxzowu.supabase.co
+          PACKAGE_ID: b6509c17-74aa-4f18-9f3c-c2a3b5811f51
+          SOURCE_IDS: '["edd16ee3-e846-4956-a219-306683336294","fd21b371-6a2a-44a7-950c-41ab372c0585"]'
         shell: bash
         run: |
           set -euo pipefail
@@ -91,9 +93,9 @@ jobs:
           unset OIDC_TOKEN OIDC_RESPONSE ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
       # Retryable and idempotent: service_role has only the table access needed for private staging.
-      - name: Stage curated Minecraft gameplay in private review storage
+      - name: Stage current batch PUBG MOBILE gameplay in private review storage
         id: stage
-        if: steps.discover.outputs.stage_curated_minecraft == 'true'
+        if: steps.discover.outputs.stage_batch_gameplay == 'true'
         env:
           SUPABASE_URL: https://pyrrcfegucvxyxlxzowu.supabase.co
         shell: bash
@@ -106,13 +108,8 @@ jobs:
             --get --data-urlencode "audience=gcf-stage-gameplay-candidates" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL")"
           OIDC_TOKEN="$(jq -er '.value' <<<"$OIDC_RESPONSE")"
-          jq -n --argjson ids '[
-            "3f2333f2-0f01-40d8-82dd-eb92acd5a144",
-            "71730fcd-c7ec-4432-b3a4-54fe92f11599",
-            "fc800ea8-d298-4da0-a2fc-582290d86c01",
-            "fc2330bf-11a9-446f-94ec-f91dac29ba47",
-            "34ae3b20-7e17-4958-a682-c44775cfef33"
-          ]' '{source_ids: $ids}' > "$RUNNER_TEMP/gcf-stage-gameplay.json"
+          jq -n --arg package_id "$PACKAGE_ID" --argjson ids "$SOURCE_IDS" \
+            '{package_id:$package_id,source_ids:$ids}' > "$RUNNER_TEMP/gcf-stage-gameplay.json"
           curl --fail --silent --show-error --request POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
@@ -126,9 +123,11 @@ jobs:
           unset OIDC_TOKEN OIDC_RESPONSE ACTIONS_ID_TOKEN_REQUEST_TOKEN
       - name: Inspect staged gameplay media with PyAV and create visual review frames
         id: inspect
-        if: steps.discover.outputs.stage_curated_minecraft == 'true' && (steps.stage.outputs.new_count != '0' || steps.stage.outputs.approved_count == '0')
+        if: steps.discover.outputs.stage_batch_gameplay == 'true' && (steps.stage.outputs.new_count != '0' || steps.stage.outputs.approved_count == '0')
         env:
           SUPABASE_URL: https://pyrrcfegucvxyxlxzowu.supabase.co
+          PACKAGE_ID: b6509c17-74aa-4f18-9f3c-c2a3b5811f51
+          SOURCE_IDS: '["edd16ee3-e846-4956-a219-306683336294","fd21b371-6a2a-44a7-950c-41ab372c0585"]'
           APPROVED_COUNT: ${{ steps.stage.outputs.approved_count }}
         shell: bash
         run: |
@@ -141,14 +140,16 @@ jobs:
             --get --data-urlencode "audience=gcf-inspect-gameplay-candidates" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL")"
           OIDC_TOKEN="$(jq -er '.value' <<<"$OIDC_RESPONSE")"
-          jq -n '{mode:"prepare"}' > "$RUNNER_TEMP/gcf-inspect-prepare.json"
+          jq -n --arg package_id "$PACKAGE_ID" --argjson ids "$SOURCE_IDS" \
+            '{mode:"prepare",package_id:$package_id,source_ids:$ids}' > "$RUNNER_TEMP/gcf-inspect-prepare.json"
           curl --fail --silent --show-error --request POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data-binary @"$RUNNER_TEMP/gcf-inspect-prepare.json" \
             "$SUPABASE_URL/functions/v1/gcf-inspect-gameplay-candidates" \
             --output "$RUNNER_TEMP/gcf-inspect-assets.json"
-          jq -e '.assets | length == 5' "$RUNNER_TEMP/gcf-inspect-assets.json" >/dev/null
+          EXPECTED_COUNT="$(jq -r 'length' <<<"$SOURCE_IDS")"
+          jq -e --argjson expected "$EXPECTED_COUNT" '.assets | length == $expected' "$RUNNER_TEMP/gcf-inspect-assets.json" >/dev/null
           mkdir -p "$RUNNER_TEMP/gcf-gameplay-qc" artifacts/gameplay-review-frames
           : > "$RUNNER_TEMP/gcf-gameplay-qc-results.ndjson"
           while IFS= read -r item; do
@@ -203,7 +204,9 @@ jobs:
           PY
           done < <(jq -c '.assets[]' "$RUNNER_TEMP/gcf-inspect-assets.json")
           jq -s '.' "$RUNNER_TEMP/gcf-gameplay-qc-results.ndjson" > "$RUNNER_TEMP/gcf-gameplay-qc-results.json"
-          jq -n --slurpfile rows "$RUNNER_TEMP/gcf-gameplay-qc-results.json" '{mode:"report",results:$rows[0]}' \
+          jq -n --arg package_id "$PACKAGE_ID" --argjson ids "$SOURCE_IDS" \
+            --slurpfile rows "$RUNNER_TEMP/gcf-gameplay-qc-results.json" \
+            '{mode:"report",package_id:$package_id,source_ids:$ids,results:$rows[0]}' \
             > "$RUNNER_TEMP/gcf-inspect-report.json"
           curl --fail --silent --show-error --request POST \
             -H "Authorization: Bearer $OIDC_TOKEN" \
@@ -212,7 +215,7 @@ jobs:
             "$SUPABASE_URL/functions/v1/gcf-inspect-gameplay-candidates" \
             --output "$RUNNER_TEMP/gcf-gameplay-qc-report.json"
           cat "$RUNNER_TEMP/gcf-gameplay-qc-report.json"
-          EXPECTED_REMAINING=$((5 - APPROVED_COUNT))
+          EXPECTED_REMAINING=$((EXPECTED_COUNT - APPROVED_COUNT))
           jq -e --argjson expected "$EXPECTED_REMAINING" '(.rejected | length) == 0 and (.saved | length == $expected)' \
             "$RUNNER_TEMP/gcf-gameplay-qc-report.json" >/dev/null
           mkdir -p artifacts
@@ -223,7 +226,7 @@ jobs:
         if: steps.inspect.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: minecraft-gameplay-media-qc-${{ github.run_id }}
+          name: gaming-batch-gameplay-media-qc-${{ github.run_id }}
           path: artifacts/gameplay-media-qc.json
           if-no-files-found: error
           retention-days: 14
@@ -232,7 +235,7 @@ jobs:
         if: steps.inspect.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: minecraft-gameplay-visual-review-${{ github.run_id }}
+          name: gaming-batch-gameplay-visual-review-${{ github.run_id }}
           path: artifacts/gameplay-review-frames/*.jpg
           if-no-files-found: error
           retention-days: 14
