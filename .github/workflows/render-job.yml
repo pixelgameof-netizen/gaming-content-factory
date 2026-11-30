@@ -184,13 +184,16 @@ jobs:
           HOOK="$(jq -r '.hook // empty' "$RESPONSE_FILE")"
           CTA="$(jq -r '.cta // empty' "$RESPONSE_FILE")"
           FOLLOW_CTA="$(jq -r '.follow_cta // empty' "$RESPONSE_FILE")"
+          PUBLISHER_DISCLAIMER="$(jq -r '.publisher_disclaimer // empty' "$RESPONSE_FILE")"
+          VISUAL_STYLE="$(jq -r '.visual_style // "pixel_game_impact"' "$RESPONSE_FILE")"
           CHAPTERS="$(jq -c '.chapters // []' "$RESPONSE_FILE")"
           jq -n \
             --arg game_title "$GAME_TITLE" --arg topic "$TOPIC" \
             --arg kicker "$KICKER" --arg subhead "$SUBHEAD" \
             --arg hook "$HOOK" --arg cta "$CTA" --arg follow_cta "$FOLLOW_CTA" \
+            --arg publisher_disclaimer "$PUBLISHER_DISCLAIMER" --arg visual_style "$VISUAL_STYLE" \
             --argjson chapters "$CHAPTERS" \
-            '{game_title:$game_title,topic:$topic,kicker:$kicker,subhead:$subhead,hook:$hook,cta:$cta,follow_cta:$follow_cta,chapters:$chapters}' \
+            '{game_title:$game_title,topic:$topic,kicker:$kicker,subhead:$subhead,hook:$hook,cta:$cta,follow_cta:$follow_cta,publisher_disclaimer:$publisher_disclaimer,visual_style:$visual_style,chapters:$chapters}' \
             > "$ROOT/visual-profile.json"
 
           ASPECT="$(jq -er '.aspect_ratio' "$RESPONSE_FILE")"
