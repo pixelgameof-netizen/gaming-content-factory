@@ -174,7 +174,27 @@ jobs:
             rm -f "$NARRATION_FILE" "$MODEL" "$VOICES"
           fi
 
-          if [[ -n "$VOICEOVER_URL" || "$(jq -r '.caption_text // empty' "$RESPONSE_FILE")" != "" ]]; then
+          if [[ -n "$(jq -r '.captions_srt // empty' "$RESPONSE_FILE")" ]]; then
+            jq -er '.captions_srt' "$RESPONSE_FILE" > "$ROOT/captions.srt"
+            python3 - "$ROOT/captions.srt" <<'PY'
+          import re, sys
+          from pathlib import Path
+          data=Path(sys.argv[1]).read_text(encoding="utf-8")
+          cues=re.findall(r"(?m)^\d+\r?\n(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{2},\d{3})\r?\n(.+?)(?=\r?\n\r?\n|\Z)",data,re.S)
+          if not cues or len(cues)>60:
+              raise SystemExit("Supplied SRT has no cues or exceeds the cue limit")
+          def ms(stamp):
+              h,m,rest=stamp.split(":"); sec,millis=rest.split(",")
+              return ((int(h)*60+int(m))*60+int(sec))*1000+int(millis)
+          previous=0
+          for start,end,text in cues:
+              a,b=ms(start),ms(end)
+              if a<previous or b<=a or not text.strip():
+                  raise SystemExit("Supplied SRT has invalid timing/order or an empty cue")
+              previous=b
+          print(f"Validated {len(cues)} word-timed subtitle cues from the speech provider.")
+          PY
+          elif [[ -n "$VOICEOVER_URL" || "$(jq -r '.caption_text // empty' "$RESPONSE_FILE")" != "" ]]; then
             CAPTION_SCRIPT="$ROOT/caption-script.txt"
             jq -er '.caption_text // .narration_text' "$RESPONSE_FILE" > "$CAPTION_SCRIPT"
             python3 -m pip install --disable-pip-version-check --no-cache-dir "vosk==0.3.45"
