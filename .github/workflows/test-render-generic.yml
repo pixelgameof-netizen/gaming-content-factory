@@ -73,17 +73,31 @@ jobs:
           python3 -m py_compile render/quality_check.py render/upload_supabase_tus.py render/generate_voiceover.py render/align_voiceover_captions.py render/test_caption_grouping.py
           python3 render/test_caption_grouping.py
           python3 -m unittest discover -s tests -v
-      - name: Verify WebM source normalization for approved render jobs
+      - name: Verify WebM and MP4 source normalization strips source audio
         run: |
-          mkdir -p "$RUNNER_TEMP/webm-normalization"
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=360x640:duration=2:rate=24 \
-            -an -c:v libvpx-vp9 -deadline realtime -cpu-used 8 "$RUNNER_TEMP/webm-normalization/source.webm"
-          ffmpeg -y -nostdin -hide_banner -loglevel error -i "$RUNNER_TEMP/webm-normalization/source.webm" \
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/source-normalization"
+          mkdir -p "$ROOT"
+          # Both synthetic sources intentionally contain Opus/AAC audio.
+          ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i testsrc2=size=360x640:duration=2:rate=24 \
+            -f lavfi -i sine=frequency=660:duration=2 -shortest \
+            -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus "$ROOT/source.webm"
+          ffmpeg -y -nostdin -hide_banner -loglevel error -i "$ROOT/source.webm" \
             -an -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -movflags +faststart \
-            "$RUNNER_TEMP/webm-normalization/scene-01.mp4"
-          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=s=x:p=0 "$RUNNER_TEMP/webm-normalization/scene-01.mp4")" = "h264"
-          test -z "$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$RUNNER_TEMP/webm-normalization/scene-01.mp4")"
-          test "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/webm-normalization/scene-01.mp4" | cut -d. -f1)" -ge 1
+            "$ROOT/from-webm.mp4"
+          ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i testsrc2=size=360x640:duration=2:rate=24 \
+            -f lavfi -i sine=frequency=880:duration=2 -shortest \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$ROOT/source.mp4"
+          ffmpeg -y -nostdin -hide_banner -loglevel error -i "$ROOT/source.mp4" \
+            -an -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -movflags +faststart \
+            "$ROOT/from-mp4.mp4"
+          for OUTPUT in "$ROOT/from-webm.mp4" "$ROOT/from-mp4.mp4"; do
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=s=x:p=0 "$OUTPUT")" = "h264"
+            test -z "$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$OUTPUT")"
+            test "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUTPUT" | cut -d. -f1)" -ge 1
+          done
       - name: Generate synthetic test inputs
         run: |
           mkdir -p production/renderer-test/media artifacts
