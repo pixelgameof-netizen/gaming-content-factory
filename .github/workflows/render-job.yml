@@ -204,7 +204,7 @@ jobs:
 
           # Preserve editorial metadata next to the render inputs so the vertical
           # template can create game-specific chapter graphics without touching audio.
-          GAME_TITLE="$(jq -r '.game_title // empty' "$RESPONSE_FILE")"
+          GAME_TITLE="$(jq -r '.display_game_title // .game_title // empty' "$RESPONSE_FILE")"
           TOPIC="$(jq -r '.topic // empty' "$RESPONSE_FILE")"
           KICKER="$(jq -r '.kicker // empty' "$RESPONSE_FILE")"
           SUBHEAD="$(jq -r '.subhead // empty' "$RESPONSE_FILE")"
