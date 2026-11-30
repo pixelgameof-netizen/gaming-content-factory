@@ -95,6 +95,18 @@ jobs:
             MIME="$(jq -er '.mime_type' <<<"$asset")"
             URL="$(jq -er '.url' <<<"$asset")"
             EXPECTED="$(jq -er '.sha256' <<<"$asset")"
+            START_SECONDS="$(jq -r '.start_seconds // empty' <<<"$asset")"
+            DURATION_SECONDS="$(jq -r '.duration_seconds // empty' <<<"$asset")"
+            TRIM_ARGS=()
+            DURATION_ARGS=()
+            if [[ -n "$START_SECONDS" ]]; then
+              [[ "$START_SECONDS" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "Invalid source start time" >&2; exit 1; }
+              TRIM_ARGS+=( -ss "$START_SECONDS" )
+            fi
+            if [[ -n "$DURATION_SECONDS" ]]; then
+              [[ "$DURATION_SECONDS" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "Invalid source duration" >&2; exit 1; }
+              DURATION_ARGS+=( -t "$DURATION_SECONDS" )
+            fi
             [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$ ]] || { echo "Unsafe asset name" >&2; exit 1; }
             TARGET="$MEDIA/$NAME"
             if [[ "$MIME" == "video/webm" ]]; then
@@ -102,7 +114,7 @@ jobs:
               curl --fail --silent --show-error --location "$URL" --output "$SOURCE_TARGET"
               ACTUAL="$(sha256sum "$SOURCE_TARGET" | cut -d' ' -f1)"
               [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "SHA-256 mismatch for WebM source $NAME" >&2; exit 1; }
-              ffmpeg -y -nostdin -hide_banner -loglevel error -i "$SOURCE_TARGET" \
+              ffmpeg -y -nostdin -hide_banner -loglevel error "${TRIM_ARGS[@]}" -i "$SOURCE_TARGET" "${DURATION_ARGS[@]}" \
                 -an -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
                 -movflags +faststart "$TARGET"
               rm -f "$SOURCE_TARGET"
@@ -113,7 +125,7 @@ jobs:
               [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "SHA-256 mismatch for MP4 source $NAME" >&2; exit 1; }
               # Source-file audio is never carried into the derivative. All game audio
               # must be separately licensed and explicitly approved as a music asset.
-              ffmpeg -y -nostdin -hide_banner -loglevel error -i "$SOURCE_TARGET" \
+              ffmpeg -y -nostdin -hide_banner -loglevel error "${TRIM_ARGS[@]}" -i "$SOURCE_TARGET" "${DURATION_ARGS[@]}" \
                 -an -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
                 -movflags +faststart "$TARGET"
               rm -f "$SOURCE_TARGET"
@@ -128,7 +140,20 @@ jobs:
             fi
           done < <(jq -c '.files[]' "$RESPONSE_FILE")
 
-          if [[ "$(jq -r '.narration_text // empty' "$RESPONSE_FILE")" != "" ]]; then
+          VOICEOVER_URL="$(jq -r '.voiceover_url // empty' "$RESPONSE_FILE")"
+          if [[ -n "$VOICEOVER_URL" ]]; then
+            # Preview-only HeyGen TTS link: the Edge Function has already constrained
+            # this to a signed WAV URL on resource2.heygen.ai.
+            curl --fail --silent --show-error --location --max-time 120 "$VOICEOVER_URL" --output "$MEDIA/voiceover.wav"
+            python3 - "$MEDIA/voiceover.wav" <<'PY'
+          import sys, wave
+          path=sys.argv[1]
+          with wave.open(path, "rb") as f:
+              duration=f.getnframes()/f.getframerate()
+              if f.getnchannels() not in (1,2) or f.getframerate()<16000 or duration<5 or duration>90:
+                  raise SystemExit("HeyGen preview voice WAV has unsupported format or duration")
+          PY
+          elif [[ "$(jq -r '.narration_text // empty' "$RESPONSE_FILE")" != "" ]]; then
             NARRATION_FILE="$ROOT/narration.txt"
             jq -er '.narration_text' "$RESPONSE_FILE" > "$NARRATION_FILE"
             python3 -m pip install --disable-pip-version-check --no-cache-dir \
@@ -147,9 +172,11 @@ jobs:
               --script "$NARRATION_FILE" --model "$MODEL" --voices "$VOICES" \
               --audio "$MEDIA/voiceover.wav" --captions "$ROOT/captions.srt"
             rm -f "$NARRATION_FILE" "$MODEL" "$VOICES"
-          elif [[ "$(jq -r '.caption_text // empty' "$RESPONSE_FILE")" != "" ]]; then
+          fi
+
+          if [[ -n "$VOICEOVER_URL" || "$(jq -r '.caption_text // empty' "$RESPONSE_FILE")" != "" ]]; then
             CAPTION_SCRIPT="$ROOT/caption-script.txt"
-            jq -er '.caption_text' "$RESPONSE_FILE" > "$CAPTION_SCRIPT"
+            jq -er '.caption_text // .narration_text' "$RESPONSE_FILE" > "$CAPTION_SCRIPT"
             python3 -m pip install --disable-pip-version-check --no-cache-dir "vosk==0.3.45"
             MODEL_ZIP="$RUNNER_TEMP/vosk-model-small-es-0.42.zip"
             MODEL_DIR="$RUNNER_TEMP/vosk-model-small-es-0.42"
@@ -171,7 +198,7 @@ jobs:
           jq '{
             assets: [.files[] | select(.role == "gameplay" or .role == "trailer") | ({file: .file_name} + .rights)],
             voiceover: ([.files[] | select(.role == "voiceover") | .rights][0] //
-              (if (.narration_text // "") != "" then {status:"approved",rights_confirmed:true,reviewer_approved:true} else null end)),
+              (if (.narration_text // "") != "" then {status:"approved",rights_confirmed:true,reviewer_approved:true,preview_only:(.voiceover_preview_only == true),commercial_terms_review_required:(.voiceover_preview_only == true)} else null end)),
             music: ([.files[] | select(.role == "music") | .rights][0] // null)
           }' "$RESPONSE_FILE" > "$ROOT/rights-review.json"
 
