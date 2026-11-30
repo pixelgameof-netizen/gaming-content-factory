@@ -43,8 +43,8 @@ class HunterTests(unittest.TestCase):
     def test_game_profiles_load_aliases_and_keep_custom_games(self):
         defaults, profiles = load_game_profiles()
         self.assertEqual(len(defaults), 6)
-        self.assertIn("minecraft", profiles)
-        self.assertIn("GTA V", search_terms_for_game("Grand Theft Auto", profiles))
+        self.assertTrue(all(game.casefold() in profiles for game in defaults))
+        self.assertIn("PUBG Mobile gameplay", search_terms_for_game("PUBG MOBILE", profiles))
         self.assertEqual(search_terms_for_game("A game not in config", profiles), ["A game not in config"])
 
     def test_loaded_profile_aliases_are_bounded_and_deduplicated(self):
