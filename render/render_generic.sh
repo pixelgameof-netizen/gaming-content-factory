@@ -71,7 +71,7 @@ if [[ ! -f "$PROFILE" ]]; then
 fi
 
 python3 - "$PROFILE" "$VISUAL_DIR" "$N" <<'PY'
-import json, pathlib, re, sys
+import json, pathlib, re, sys, textwrap
 profile_path, out_dir, count = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3])
 p=json.loads(profile_path.read_text(encoding="utf-8"))
 out_dir.mkdir(parents=True, exist_ok=True)
@@ -91,6 +91,12 @@ visual_style=clean(p.get("visual_style"), "pixel_game_impact", 32).lower()
 if visual_style not in {"pixel_game_impact", "editorial_minimal"}:
     raise SystemExit(f"Unsupported visual_style: {visual_style}")
 write("visual-style.txt", visual_style)
+disclaimer=clean(p.get("publisher_disclaimer"), "", 1500)
+if disclaimer:
+    wrapped="\\n".join(textwrap.wrap(disclaimer, width=92, break_long_words=False, break_on_hyphens=False))
+    write("publisher-disclaimer.txt", wrapped)
+else:
+    write("publisher-disclaimer.txt", "")
 write("kicker.txt", kicker)
 write("game.txt", game)
 write("hook.txt", hook)
@@ -133,6 +139,11 @@ for ((i=0;i<N;i++)); do
         DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/kicker.txt:fontcolor=0xB7F36B:fontsize=22:x=88:y=98:shadowcolor=black@0.4:shadowx=1:shadowy=1,"
         DECOR+="drawtext=fontfile=$FONT:textfile=$VISUAL_DIR/game.txt:fontcolor=white:fontsize=60:x=86:y=142:shadowcolor=black@0.5:shadowx=1:shadowy=2,"
         DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/hook.txt:fontcolor=0xF0F1EA:fontsize=27:x=90:y=232:shadowcolor=black@0.45:shadowx=1:shadowy=1"
+        if [[ -s "$VISUAL_DIR/publisher-disclaimer.txt" ]]; then
+          DECOR+=",drawbox=x=54:y=1500:w=972:h=330:color=0x080D13@0.88:t=fill,"
+          DECOR+="drawbox=x=54:y=1500:w=6:h=330:color=0xB7F36B@0.98:t=fill,"
+          DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/publisher-disclaimer.txt:fontcolor=white:fontsize=16:line_spacing=3:x=76:y=1520:shadowcolor=black@0.35:shadowx=1:shadowy=1"
+        fi
       fi
       DECOR+=",drawbox=x=54:y=1276:w=650:h=82:color=0x080D13@0.58:t=fill,"
       DECOR+="drawbox=x=54:y=1276:w=6:h=82:color=0xB7F36B@0.98:t=fill,"
@@ -158,8 +169,13 @@ for ((i=0;i<N;i++)); do
     fi
     FILTER+="[base$i]$DECOR,trim=duration=$SEGMENT_DURATION,tpad=stop_mode=clone:stop_duration=$SEGMENT_DURATION,trim=duration=$SEGMENT_DURATION,setpts=PTS-STARTPTS,setsar=1,fps=30,settb=AVTB,format=yuv420p[v$i];"
   else
-    FILTER+="[$i:v]scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=increase,crop=$WIDTH:$HEIGHT,"
-    FILTER+="trim=duration=$SEGMENT_DURATION,tpad=stop_mode=clone:stop_duration=$SEGMENT_DURATION,trim=duration=$SEGMENT_DURATION,setpts=PTS-STARTPTS,setsar=1,fps=30,settb=AVTB,format=yuv420p[v$i];"
+    FILTER+="[$i:v]scale=$WIDTH:$HEIGHT:force_original_aspect_ratio=increase,crop=$WIDTH:$HEIGHT"
+    if ((i==0)) && [[ -s "$VISUAL_DIR/publisher-disclaimer.txt" ]]; then
+      FILTER+=",drawbox=x=54:y=835:w=1812:h=215:color=0x080D13@0.90:t=fill,"
+      FILTER+="drawbox=x=54:y=835:w=6:h=215:color=0xB7F36B@0.98:t=fill,"
+      FILTER+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/publisher-disclaimer.txt:fontcolor=white:fontsize=14:line_spacing=2:x=78:y=852:shadowcolor=black@0.35:shadowx=1:shadowy=1"
+    fi
+    FILTER+=",trim=duration=$SEGMENT_DURATION,tpad=stop_mode=clone:stop_duration=$SEGMENT_DURATION,trim=duration=$SEGMENT_DURATION,setpts=PTS-STARTPTS,setsar=1,fps=30,settb=AVTB,format=yuv420p[v$i];"
   fi
 done
 
