@@ -68,8 +68,6 @@ jobs:
       - name: Register candidate metadata in private Supabase catalog
         env:
           SUPABASE_URL: https://pyrrcfegucvxyxlxzowu.supabase.co
-          PACKAGE_ID: b6509c17-74aa-4f18-9f3c-c2a3b5811f51
-          SOURCE_IDS: '["edd16ee3-e846-4956-a219-306683336294","fd21b371-6a2a-44a7-950c-41ab372c0585"]'
         shell: bash
         run: |
           set -euo pipefail
@@ -98,6 +96,8 @@ jobs:
         if: steps.discover.outputs.stage_batch_gameplay == 'true'
         env:
           SUPABASE_URL: https://pyrrcfegucvxyxlxzowu.supabase.co
+          PACKAGE_ID: b6509c17-74aa-4f18-9f3c-c2a3b5811f51
+          SOURCE_IDS: '["edd16ee3-e846-4956-a219-306683336294","fd21b371-6a2a-44a7-950c-41ab372c0585"]'
         shell: bash
         run: |
           set -euo pipefail
