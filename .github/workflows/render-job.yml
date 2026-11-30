@@ -107,9 +107,16 @@ jobs:
                 -movflags +faststart "$TARGET"
               rm -f "$SOURCE_TARGET"
             elif [[ "$MIME" == "video/mp4" ]]; then
-              curl --fail --silent --show-error --location "$URL" --output "$TARGET"
-              ACTUAL="$(sha256sum "$TARGET" | cut -d' ' -f1)"
+              SOURCE_TARGET="$MEDIA/${NAME%.mp4}.source.mp4"
+              curl --fail --silent --show-error --location "$URL" --output "$SOURCE_TARGET"
+              ACTUAL="$(sha256sum "$SOURCE_TARGET" | cut -d' ' -f1)"
               [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "SHA-256 mismatch for MP4 source $NAME" >&2; exit 1; }
+              # Source-file audio is never carried into the derivative. All game audio
+              # must be separately licensed and explicitly approved as a music asset.
+              ffmpeg -y -nostdin -hide_banner -loglevel error -i "$SOURCE_TARGET" \
+                -an -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
+                -movflags +faststart "$TARGET"
+              rm -f "$SOURCE_TARGET"
             elif [[ "$MIME" == "audio/wav" || "$MIME" == "audio/x-wav" ]]; then
               [[ "$NAME" == "voiceover.wav" ]] || { echo "Unexpected audio asset name" >&2; exit 1; }
               curl --fail --silent --show-error --location "$URL" --output "$TARGET"
