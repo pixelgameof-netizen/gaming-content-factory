@@ -114,7 +114,8 @@ jobs:
               "publisher_policy_verified": true,
               "third_party_assets_verified": true,
               "music_rights_verified": true,
-              "reviewer_approved": true,
+              "reviewer_approved": false,
+              "rights_auto_cleared": true,
               "source_url": "synthetic://generated-test",
               "license_url": "synthetic://generated-test"
             }, {
