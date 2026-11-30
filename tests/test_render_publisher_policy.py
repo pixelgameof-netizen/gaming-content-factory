@@ -64,6 +64,18 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
         self.assertIn('TRIM_ARGS+=( -ss "$START_SECONDS" )', self.workflow)
         self.assertIn('DURATION_ARGS+=( -t "$DURATION_SECONDS" )', self.workflow)
 
+    def test_pubg_disclaimer_is_readable_and_does_not_overlap_dialogue_captions(self):
+        self.assertIn('width=78', self.renderer)
+        self.assertIn('fontsize=18:line_spacing=5', self.renderer)
+        self.assertIn("y=350:w=972:h=220", self.renderer)
+        self.assertIn("enable='lt(t,3.5)'", self.renderer)
+        self.assertNotIn("y=1500:w=972:h=330", self.renderer)
+
+    def test_manifest_can_override_generic_package_game_title(self):
+        self.assertIn('manifest.display_game_title', self.worker)
+        self.assertIn("display_game_title", self.worker)
+        self.assertIn(".display_game_title // .game_title", self.workflow)
+
     def test_disclaimer_is_passed_into_visual_profile_and_renderer(self):
         self.assertIn(".publisher_disclaimer // empty", self.workflow)
         self.assertIn("--arg publisher_disclaimer", self.workflow)
