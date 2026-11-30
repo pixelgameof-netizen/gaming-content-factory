@@ -341,3 +341,5 @@ jobs:
 # Queue poll for Minecraft Cave Game history Short; owner approval required, no publication.
 
 # Word-timed HeyGen SRT for Minecraft Cave Game short; no ASR guessing for proper nouns.
+
+# Re-run queued Minecraft Cave Game short with HeyGen word-timed captions; private review only.
