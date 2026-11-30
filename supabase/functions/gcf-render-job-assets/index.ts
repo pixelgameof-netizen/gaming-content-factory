@@ -8,6 +8,8 @@ const ALLOWED_REFS = new Set(["refs/heads/hardening/renderer-rights-validation",
 const REPOSITORY = "pixelgameof-netizen/gaming-content-factory";
 const WORKFLOW_PATH = `${REPOSITORY}/.github/workflows/render-job.yml`;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const PUBGM_DISCLAIMER = 'Portions of the content provided here, including trademarks and copyrights and any other intellectual property rights, are owned or held by Proxima Beta Pte. Limited or its licensor(s) (“Proxima Beta Pte. Limited”) and all rights in and to the same are reserved by Proxima Beta Pte. Limited. This content is not official Proxima Beta Pte. Limited content and is not endorsed or approved by Proxima Beta Pte. Limited.';
+const FORTNITE_DISCLAIMER = 'Partes de los materiales utilizados son marcas registradas y/o trabajos con derechos de autor de Epic Games, Inc. Todos los derechos reservados por Epic. Este material no es oficial y no está avalado por Epic.';
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, {
@@ -84,7 +86,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unsupported output aspect ratio" }, 422);
   }
 
-  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown };
+  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown };
   if (!manifest || !Array.isArray(manifest.assets) || manifest.assets.length < 1 || manifest.assets.length > 20) {
     return json({ error: "Manifest must contain between 1 and 20 assets" }, 422);
   }
@@ -118,7 +120,7 @@ Deno.serve(async (req: Request) => {
   const sourceIds = [...new Set(assets.map((asset) => asset.source_id).filter(Boolean))] as string[];
   const { data: reviews, error: reviewsError } = sourceIds.length
     ? await admin.from("rights_reviews")
-      .select("source_id,status,commercial_use,derivatives_allowed,redistribution_allowed,music_rights_verified,game_policy_verified,third_party_assets_verified,license_url,expires_at,reviewed_by,reviewed_at,created_at")
+      .select("id,source_id,status,commercial_use,derivatives_allowed,redistribution_allowed,music_rights_verified,game_policy_verified,third_party_assets_verified,license_url,expires_at,reviewed_by,reviewed_at,created_at")
       .eq("owner_id", job.owner_id)
       .in("source_id", sourceIds)
       .order("created_at", { ascending: false })
@@ -129,7 +131,7 @@ Deno.serve(async (req: Request) => {
     if (!reviewBySource.has(review.source_id)) reviewBySource.set(review.source_id, review);
   }
   const { data: sources, error: sourcesError } = sourceIds.length
-    ? await admin.from("sources").select("id,source_url").eq("owner_id", job.owner_id).in("id", sourceIds)
+    ? await admin.from("sources").select("id,source_url,game_title").eq("owner_id", job.owner_id).in("id", sourceIds)
     : { data: [], error: null };
   if (sourcesError) return json({ error: "Unable to load source evidence" }, 500);
   const sourceById = new Map((sources ?? []).map((source) => [source.id, source]));
@@ -184,6 +186,22 @@ Deno.serve(async (req: Request) => {
       if (!commonApproved || (role === "music" && review?.music_rights_verified !== true)) {
         return json({ error: `Rights review incomplete for asset ${asset.id}` }, 403);
       }
+      const sourceGame = String(sourceById.get(asset.source_id)?.game_title ?? "");
+      const disclaimer = typeof manifest.publisher_disclaimer === "string" ? manifest.publisher_disclaimer.trim() : "";
+      if (sourceGame === "PUBG MOBILE" && disclaimer !== PUBGM_DISCLAIMER) {
+        return json({ error: "PUBG MOBILE assets require the exact official non-endorsement disclaimer in the opening of the video" }, 403);
+      }
+      if (sourceGame === "Fortnite" && disclaimer !== FORTNITE_DISCLAIMER) {
+        return json({ error: "Fortnite assets require the exact Epic fan-content disclaimer" }, 403);
+      }
+      if (sourceGame === "NBA 2K27" || sourceGame === "Roblox") {
+        const { data: writtenPermission, error: permissionError } = await admin.from("rights_evidence")
+          .select("id").eq("rights_review_id", review.id).eq("evidence_type", "written_permission")
+          .limit(1).maybeSingle();
+        if (permissionError || !writtenPermission) {
+          return json({ error: `${sourceGame} assets require recorded written publisher permission before rendering` }, 403);
+        }
+      }
     }
 
     const review = asset.source_id ? reviewBySource.get(asset.source_id) : null;
@@ -236,6 +254,8 @@ Deno.serve(async (req: Request) => {
     subhead: typeof manifest.subhead === "string" ? manifest.subhead : null,
     chapters: Array.isArray(manifest.chapters) ? manifest.chapters.filter((item): item is string => typeof item === "string").slice(0, 20) : null,
     cta: typeof manifest.cta === "string" ? manifest.cta : null,
+    publisher_disclaimer: typeof manifest.publisher_disclaimer === "string" ? manifest.publisher_disclaimer.slice(0, 1500) : null,
+    visual_style: typeof manifest.visual_style === "string" ? manifest.visual_style : "pixel_game_impact",
     narration_text: narrationText || null,
     caption_text: captionText || null,
     expires_in: URL_TTL_SECONDS,
