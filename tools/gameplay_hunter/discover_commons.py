@@ -118,79 +118,84 @@ def is_trusted_license_url(value: str, license_name: str) -> bool:
 
 
 def search_commons(game: str, session: requests.Session, limit: int = MAX_RESULTS_PER_GAME) -> list[dict[str, Any]]:
-    params = {
-        "action": "query",
-        "format": "json",
-        "formatversion": "2",
-        "generator": "search",
-        "gsrnamespace": "6",
-        "gsrsearch": f'"{game}" gameplay video',
-        "gsrlimit": str(min(max(limit * 3, 10), 50)),
-        "prop": "imageinfo",
-        "iiprop": "url|mime|extmetadata",
-        "iiurlwidth": "640",
-    }
-    response = session.get(API, params=params, timeout=(10, 30))
-    response.raise_for_status()
-    payload = response.json()
-    pages = payload.get("query", {}).get("pages", [])
+    """Search narrowly first, then broaden to the exact game name while retaining strict filters."""
+    search_queries = (f'"{game}" gameplay video', f'"{game}"')
     candidates: list[dict[str, Any]] = []
+    seen_pages: set[str] = set()
 
-    for page in pages:
-        info_list = page.get("imageinfo") or []
-        if not info_list:
-            continue
-        info = info_list[0]
-        title = page.get("title", "")
-        url = info.get("url", "")
-        mime = info.get("mime", "")
-        if not is_commons_media_url(url):
-            continue
-        # Require a verified video MIME type; a filename extension alone is insufficient.
-        if not mime.startswith("video/"):
-            continue
+    for search_query in search_queries:
+        params = {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "generator": "search",
+            "gsrnamespace": "6",
+            "gsrsearch": search_query,
+            "gsrlimit": str(min(max(limit * 3, 10), 50)),
+            "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata",
+            "iiurlwidth": "640",
+        }
+        response = session.get(API, params=params, timeout=(10, 30))
+        response.raise_for_status()
+        payload = response.json()
+        pages = payload.get("query", {}).get("pages", [])
 
-        meta = info.get("extmetadata") or {}
-        short = meta.get("LicenseShortName", {}).get("value", "")
-        license_name = license_key(short)
-        # Exclude ShareAlike, NC, ND, unknown, and missing licenses.
-        if not license_name:
-            continue
-        license_url = meta.get("LicenseUrl", {}).get("value") or ALLOWED_LICENSES[license_name]
-        if not is_trusted_license_url(license_url, license_name):
-            continue
+        for page in pages:
+            info_list = page.get("imageinfo") or []
+            if not info_list:
+                continue
+            info = info_list[0]
+            title = page.get("title", "")
+            url = info.get("url", "")
+            mime = info.get("mime", "")
+            if not is_commons_media_url(url) or not mime.startswith("video/"):
+                continue
 
-        description = clean(meta.get("ImageDescription", {}).get("value", ""))
-        if not is_relevant_game(game, title, description):
-            continue
-        artist = clean(meta.get("Artist", {}).get("value", ""))
-        credit = clean(meta.get("Credit", {}).get("value", ""))
-        usage = clean(meta.get("UsageTerms", {}).get("value", ""))
-        source_page = "https://commons.wikimedia.org/wiki/" + requests.utils.quote(title.replace(" ", "_"), safe=":")
-        candidates.append({
-            "game_query": game,
-            "title": title,
-            "source_page": source_page,
-            "direct_media_url": url,
-            "thumbnail_url": info.get("thumburl"),
-            "mime": mime,
-            "license": license_name,
-            "license_url": license_url,
-            "artist": artist,
-            "credit": credit,
-            "usage_terms": usage,
-            "description": description[:1800],
-            "attribution_required": license_name != "CC0",
-            "publisher_gameplay_policy_review_required": True,
-            "music_rights_review_required": True,
-            "rights_status": "candidate",
-            "downloaded": False,
-            "auto_approved": False,
-        })
+            meta = info.get("extmetadata") or {}
+            license_name = license_key(meta.get("LicenseShortName", {}).get("value", ""))
+            if not license_name:
+                continue
+            license_url = meta.get("LicenseUrl", {}).get("value") or ALLOWED_LICENSES[license_name]
+            if not is_trusted_license_url(license_url, license_name):
+                continue
+
+            description = clean(meta.get("ImageDescription", {}).get("value", ""))
+            if not is_relevant_game(game, title, description):
+                continue
+            source_page = "https://commons.wikimedia.org/wiki/" + requests.utils.quote(
+                title.replace(" ", "_"), safe=":"
+            )
+            if source_page in seen_pages:
+                continue
+            seen_pages.add(source_page)
+
+            candidates.append({
+                "game_query": game,
+                "title": title,
+                "source_page": source_page,
+                "direct_media_url": url,
+                "thumbnail_url": info.get("thumburl"),
+                "mime": mime,
+                "license": license_name,
+                "license_url": license_url,
+                "artist": clean(meta.get("Artist", {}).get("value", "")),
+                "credit": clean(meta.get("Credit", {}).get("value", "")),
+                "usage_terms": clean(meta.get("UsageTerms", {}).get("value", "")),
+                "description": description[:1800],
+                "attribution_required": license_name != "CC0",
+                "publisher_gameplay_policy_review_required": True,
+                "music_rights_review_required": True,
+                "rights_status": "candidate",
+                "downloaded": False,
+                "auto_approved": False,
+            })
+            if len(candidates) >= limit:
+                return candidates
         if len(candidates) >= limit:
             break
-    return candidates
 
+    return candidates
 
 def discover(games: list[str], session: requests.Session | None = None,
              profiles: dict[str, list[str]] | None = None) -> dict[str, Any]:
