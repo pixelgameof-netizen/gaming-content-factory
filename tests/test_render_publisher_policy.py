@@ -31,16 +31,21 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
         self.assertIn('"written_permission"', self.worker)
         self.assertIn("require recorded written publisher permission before rendering", self.worker)
 
-    def test_source_backed_assets_require_owner_review_and_rights_checks(self):
+    def test_source_backed_assets_require_owner_review_or_policy_clearance(self):
+        self.assertIn('review?.status === "approved_by_owner"', self.worker)
+        self.assertIn('review?.status === "approved_by_policy"', self.worker)
+        self.assertIn("review.reviewed_by === job.owner_id", self.worker)
+        self.assertIn("review.reviewed_by === null", self.worker)
+        self.assertIn("rights_auto_cleared: rightsAutoCleared", self.worker)
+        self.assertIn("rights_auto_cleared", self.renderer)
+        self.assertIn('review_ok = a.get("reviewer_approved") is True or a.get("rights_auto_cleared") is True', self.renderer)
         for required in (
-            "review?.status === \"approved_by_owner\"",
             "review.commercial_use === true",
             "review.derivatives_allowed === true",
             "review.redistribution_allowed === true",
             "review.game_policy_verified === true",
             "review.third_party_assets_verified === true",
             "review.music_rights_verified === true",
-            "review.reviewed_by === job.owner_id",
             "Boolean(review.reviewed_at)",
         ):
             with self.subTest(required=required):
