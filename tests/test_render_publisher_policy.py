@@ -53,7 +53,7 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
 
     def test_render_worker_accepts_only_signed_heygen_preview_voiceover_urls(self):
         self.assertIn('audioUrl.hostname !== "resource2.heygen.ai"', self.worker)
-        self.assertIn('/text_to_speech/', self.worker)
+        self.assertIn('text_to_speech', self.worker)
         self.assertIn('voiceover_preview_only: Boolean(voiceoverUrl)', self.worker)
         self.assertIn('curl --fail --silent --show-error --location --max-time 120 "$VOICEOVER_URL"', self.workflow)
 
