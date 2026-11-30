@@ -51,6 +51,19 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, self.worker)
 
+    def test_render_worker_accepts_only_signed_heygen_preview_voiceover_urls(self):
+        self.assertIn('audioUrl.hostname !== "resource2.heygen.ai"', self.worker)
+        self.assertIn('/text_to_speech/', self.worker)
+        self.assertIn('voiceover_preview_only: Boolean(voiceoverUrl)', self.worker)
+        self.assertIn('curl --fail --silent --show-error --location --max-time 120 "$VOICEOVER_URL"', self.workflow)
+
+    def test_render_worker_passes_bounded_scene_trim_ranges(self):
+        self.assertIn("start_seconds?: unknown; duration_seconds?: unknown", self.worker)
+        self.assertIn("item.start_seconds < 0", self.worker)
+        self.assertIn("item.duration_seconds > 120", self.worker)
+        self.assertIn('TRIM_ARGS+=( -ss "$START_SECONDS" )', self.workflow)
+        self.assertIn('DURATION_ARGS+=( -t "$DURATION_SECONDS" )', self.workflow)
+
     def test_disclaimer_is_passed_into_visual_profile_and_renderer(self):
         self.assertIn(".publisher_disclaimer // empty", self.workflow)
         self.assertIn("--arg publisher_disclaimer", self.workflow)
