@@ -313,3 +313,5 @@ jobs:
 
 # Queue poll can also be triggered by renderer maintenance commits.
 # Preview jobs remain private and await an owner decision; this workflow never publishes to social platforms.
+
+# v2 PUBG Mobile review render: title corrected, legal notice readable, social publication disabled.
