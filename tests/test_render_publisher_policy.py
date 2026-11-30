@@ -51,6 +51,14 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, self.worker)
 
+    def test_render_worker_accepts_validated_provider_word_timed_srt(self):
+        self.assertIn("captions_srt?: unknown", self.worker)
+        self.assertIn("const captionsSrt", self.worker)
+        self.assertIn("captions_srt: captionsSrt || null", self.worker)
+        self.assertIn("jq -er '.captions_srt' \"$RESPONSE_FILE\" > \"$ROOT/captions.srt\"", self.workflow)
+        self.assertIn("Validated", self.workflow)
+        self.assertIn("Voice transcript differs too much", (ROOT / "render" / "align_voiceover_captions.py").read_text(encoding="utf-8"))
+
     def test_render_worker_accepts_only_signed_heygen_preview_voiceover_urls(self):
         self.assertIn('audioUrl.hostname !== "resource2.heygen.ai"', self.worker)
         self.assertIn('text_to_speech', self.worker)
