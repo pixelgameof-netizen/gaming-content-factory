@@ -285,6 +285,7 @@ Deno.serve(async (req: Request) => {
     platform: job.platform,
     aspect_ratio: job.aspect_ratio,
     game_title: packageDetails?.game_title ?? null,
+    display_game_title: typeof manifest.display_game_title === "string" ? manifest.display_game_title.trim().slice(0, 80) : packageDetails?.game_title ?? null,
     topic: packageDetails?.topic ?? null,
     kicker: typeof manifest.kicker === "string" ? manifest.kicker : null,
     subhead: typeof manifest.subhead === "string" ? manifest.subhead : null,
