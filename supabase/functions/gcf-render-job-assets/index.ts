@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unsupported output aspect ratio" }, 422);
   }
 
-  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown; voiceover_url?: unknown };
+  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown; voiceover_url?: unknown; display_game_title?: unknown };
   if (!manifest || !Array.isArray(manifest.assets) || manifest.assets.length < 1 || manifest.assets.length > 20) {
     return json({ error: "Manifest must contain between 1 and 20 assets" }, 422);
   }
