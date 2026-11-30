@@ -86,11 +86,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unsupported output aspect ratio" }, 422);
   }
 
-  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown };
+  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown; voiceover_url?: unknown };
   if (!manifest || !Array.isArray(manifest.assets) || manifest.assets.length < 1 || manifest.assets.length > 20) {
     return json({ error: "Manifest must contain between 1 and 20 assets" }, 422);
   }
-  const requested = manifest.assets as Array<{ asset_id?: unknown; file_name?: unknown }>;
+  const requested = manifest.assets as Array<{ asset_id?: unknown; file_name?: unknown; start_seconds?: unknown; duration_seconds?: unknown }>;
   const seenNames = new Set<string>();
   const ids: string[] = [];
   for (const item of requested) {
@@ -138,15 +138,29 @@ Deno.serve(async (req: Request) => {
 
   let sceneCount = 0;
   let voiceCount = 0;
-  const files: Array<{ file_name: string; role: string; mime_type: string | null; url: string; sha256: string | null; rights: Record<string, unknown> }> = [];
+  const files: Array<{ file_name: string; role: string; mime_type: string | null; url: string; sha256: string | null; start_seconds?: number; duration_seconds?: number; rights: Record<string, unknown> }> = [];
   for (const item of requested) {
     const asset = byId.get(item.asset_id as string)!;
     const fileName = item.file_name as string;
     const role = asset.asset_role as string;
 
+    let startSeconds: number | undefined;
+    let durationSeconds: number | undefined;
     if (role === "gameplay" || role === "trailer") {
       if (!/^scene-\d{2,3}\.mp4$/.test(fileName) || !["video/mp4", "video/webm"].includes(asset.mime_type ?? "")) {
         return json({ error: "Gameplay/trailer sources must be MP4 or WebM and map to scene-NN.mp4 output files" }, 422);
+      }
+      if (item.start_seconds !== undefined) {
+        if (typeof item.start_seconds !== "number" || !Number.isFinite(item.start_seconds) || item.start_seconds < 0 || item.start_seconds > 86400) {
+          return json({ error: "Invalid start_seconds for gameplay source" }, 422);
+        }
+        startSeconds = item.start_seconds;
+      }
+      if (item.duration_seconds !== undefined) {
+        if (typeof item.duration_seconds !== "number" || !Number.isFinite(item.duration_seconds) || item.duration_seconds < 2 || item.duration_seconds > 120) {
+          return json({ error: "duration_seconds must be between 2 and 120 for gameplay source" }, 422);
+        }
+        durationSeconds = item.duration_seconds;
       }
       sceneCount++;
     } else if (role === "voiceover") {
@@ -228,7 +242,7 @@ Deno.serve(async (req: Request) => {
     const { data: signed, error: signError } = await admin.storage.from(BUCKET)
       .createSignedUrl(asset.storage_path, URL_TTL_SECONDS, { download: fileName });
     if (signError || !signed?.signedUrl) return json({ error: "Unable to sign a source asset" }, 502);
-    files.push({ file_name: fileName, role, mime_type: asset.mime_type, url: signed.signedUrl, sha256: asset.sha256 ?? null, rights });
+    files.push({ file_name: fileName, role, mime_type: asset.mime_type, url: signed.signedUrl, sha256: asset.sha256 ?? null, start_seconds: startSeconds, duration_seconds: durationSeconds, rights });
   }
 
   const { data: packageDetails, error: packageError } = await admin
@@ -241,6 +255,23 @@ Deno.serve(async (req: Request) => {
 
   const narrationText = typeof manifest.narration_text === "string" ? manifest.narration_text.trim() : "";
   const captionText = typeof manifest.caption_text === "string" ? manifest.caption_text.trim() : "";
+  const voiceoverUrl = typeof manifest.voiceover_url === "string" ? manifest.voiceover_url.trim() : "";
+  if (voiceoverUrl) {
+    try {
+      const audioUrl = new URL(voiceoverUrl);
+      if (audioUrl.protocol !== "https:" || audioUrl.hostname !== "resource2.heygen.ai" ||
+          audioUrl.username || audioUrl.password || !/^\/text_to_speech\/[a-f0-9]{32}\/[a-f0-9]{32}\/id=[a-f0-9]{32}\.wav$/i.test(audioUrl.pathname) ||
+          !audioUrl.searchParams.has("response-content-disposition")) {
+        return json({ error: "voiceover_url must be a signed HeyGen speech WAV URL" }, 422);
+      }
+    } catch {
+      return json({ error: "voiceover_url is not a valid URL" }, 422);
+    }
+    if (voiceCount !== 0 || narrationText.length < 80 || narrationText.length > 8000 ||
+        captionText.length < 80 || captionText.length > 8000) {
+      return json({ error: "External HeyGen preview audio requires matching narration/caption text and no uploaded voice asset" }, 422);
+    }
+  }
   if (sceneCount < 1 || voiceCount > 1 ||
       (voiceCount === 0 && (narrationText.length < 80 || narrationText.length > 8000)) ||
       (voiceCount === 1 && narrationText.length > 0) ||
@@ -263,6 +294,8 @@ Deno.serve(async (req: Request) => {
     visual_style: typeof manifest.visual_style === "string" ? manifest.visual_style : "pixel_game_impact",
     narration_text: narrationText || null,
     caption_text: captionText || null,
+    voiceover_url: voiceoverUrl || null,
+    voiceover_preview_only: Boolean(voiceoverUrl),
     expires_in: URL_TTL_SECONDS,
     files,
   });
