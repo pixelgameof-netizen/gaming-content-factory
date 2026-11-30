@@ -177,11 +177,14 @@ Deno.serve(async (req: Request) => {
     }
     if (asset.source_id) {
       const review = reviewBySource.get(asset.source_id);
-      const commonApproved = review?.status === "approved_by_owner" &&
+      const ownerApproved = review?.status === "approved_by_owner" &&
+        review.reviewed_by === job.owner_id && Boolean(review.reviewed_at);
+      const policyCleared = review?.status === "approved_by_policy" &&
+        review.reviewed_by === null && Boolean(review.reviewed_at);
+      const commonApproved = (ownerApproved || policyCleared) &&
         review.commercial_use === true && review.derivatives_allowed === true &&
         review.redistribution_allowed === true && review.game_policy_verified === true &&
         review.third_party_assets_verified === true && review.music_rights_verified === true && Boolean(review.license_url) &&
-        review.reviewed_by === job.owner_id && Boolean(review.reviewed_at) &&
         (!review.expires_at || Date.parse(review.expires_at) > Date.now());
       if (!commonApproved || (role === "music" && review?.music_rights_verified !== true)) {
         return json({ error: `Rights review incomplete for asset ${asset.id}` }, 403);
@@ -206,7 +209,8 @@ Deno.serve(async (req: Request) => {
 
     const review = asset.source_id ? reviewBySource.get(asset.source_id) : null;
     const source = asset.source_id ? sourceById.get(asset.source_id) : null;
-    const reviewerApproved = !asset.source_id || (review?.reviewed_by === job.owner_id && Boolean(review?.reviewed_at));
+    const reviewerApproved = !asset.source_id || (review?.status === "approved_by_owner" && review?.reviewed_by === job.owner_id && Boolean(review?.reviewed_at));
+    const rightsAutoCleared = Boolean(asset.source_id && review?.status === "approved_by_policy" && review?.reviewed_by === null && review?.reviewed_at);
     const rights: Record<string, unknown> = role === "voiceover" && !asset.source_id
       ? { status: "approved", rights_confirmed: true, reviewer_approved: true }
       : {
@@ -217,6 +221,7 @@ Deno.serve(async (req: Request) => {
         music_rights_verified: review?.music_rights_verified === true,
         rights_confirmed: true,
         reviewer_approved: reviewerApproved,
+        rights_auto_cleared: rightsAutoCleared,
         source_url: source?.source_url ?? "",
         license_url: review?.license_url ?? "",
       };
