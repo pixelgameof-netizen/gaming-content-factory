@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unsupported output aspect ratio" }, 422);
   }
 
-  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown; voiceover_url?: unknown; display_game_title?: unknown };
+  const manifest = job.manifest as { assets?: unknown; narration_text?: unknown; caption_text?: unknown; kicker?: unknown; subhead?: unknown; chapters?: unknown; cta?: unknown; publisher_disclaimer?: unknown; visual_style?: unknown; voiceover_url?: unknown; display_game_title?: unknown; captions_srt?: unknown };
   if (!manifest || !Array.isArray(manifest.assets) || manifest.assets.length < 1 || manifest.assets.length > 20) {
     return json({ error: "Manifest must contain between 1 and 20 assets" }, 422);
   }
@@ -256,6 +256,10 @@ Deno.serve(async (req: Request) => {
   const narrationText = typeof manifest.narration_text === "string" ? manifest.narration_text.trim() : "";
   const captionText = typeof manifest.caption_text === "string" ? manifest.caption_text.trim() : "";
   const voiceoverUrl = typeof manifest.voiceover_url === "string" ? manifest.voiceover_url.trim() : "";
+  const captionsSrt = typeof manifest.captions_srt === "string" ? manifest.captions_srt.trim() : "";
+  if (captionsSrt && (captionsSrt.length > 12000 || !/^1\r?\n\d{2}:\d{2}:\d{2},\d{3} --> /m.test(captionsSrt) || !captionsSrt.includes("-->"))) {
+    return json({ error: "captions_srt must be a bounded, valid SRT document" }, 422);
+  }
   if (voiceoverUrl) {
     try {
       const audioUrl = new URL(voiceoverUrl);
@@ -297,6 +301,7 @@ Deno.serve(async (req: Request) => {
     caption_text: captionText || null,
     voiceover_url: voiceoverUrl || null,
     voiceover_preview_only: Boolean(voiceoverUrl),
+    captions_srt: captionsSrt || null,
     expires_in: URL_TTL_SECONDS,
     files,
   });
