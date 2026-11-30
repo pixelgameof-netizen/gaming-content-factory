@@ -146,7 +146,8 @@ jobs:
             "kicker": "PIXEL GAME / VISUAL TEST",
             "subhead": "A STORY TOLD IN FIVE CHAPTERS",
             "chapters": ["ORIGIN", "DISCOVERY"],
-            "cta": "COMMENT YOUR FAVORITE MOMENT"
+            "cta": "COMMENT YOUR FAVORITE MOMENT",
+            "publisher_disclaimer": "This is a synthetic legal disclaimer for the renderer regression test. It must be wrapped and displayed near the beginning of the video without breaking subtitle rendering or the quality-control gate."
           }
           JSON
       - name: Render synthetic vertical test
