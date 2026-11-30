@@ -66,7 +66,9 @@ class PublisherPolicyRenderGateTests(unittest.TestCase):
 
     def test_pubg_disclaimer_is_readable_and_does_not_overlap_dialogue_captions(self):
         self.assertIn('width=78', self.renderer)
-        self.assertIn('fontsize=18:line_spacing=5', self.renderer)
+        self.assertIn('publisher-disclaimer-line-', self.renderer)
+        self.assertIn('LEGAL_LINE_COUNT', self.renderer)
+        self.assertIn('fontsize=18', self.renderer)
         self.assertIn("y=350:w=972:h=220", self.renderer)
         self.assertIn("enable='lt(t,3.5)'", self.renderer)
         self.assertNotIn("y=1500:w=972:h=330", self.renderer)
