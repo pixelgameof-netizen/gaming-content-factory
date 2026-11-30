@@ -94,7 +94,7 @@ if visual_style not in {"pixel_game_impact", "editorial_minimal"}:
 write("visual-style.txt", visual_style)
 disclaimer=clean(p.get("publisher_disclaimer"), "", 1500)
 if disclaimer:
-    wrapped="\\n".join(textwrap.wrap(disclaimer, width=92, break_long_words=False, break_on_hyphens=False))
+    wrapped="\n".join(textwrap.wrap(disclaimer, width=78, break_long_words=False, break_on_hyphens=False))
     write("publisher-disclaimer.txt", wrapped)
 else:
     write("publisher-disclaimer.txt", "")
@@ -141,9 +141,11 @@ for ((i=0;i<N;i++)); do
         DECOR+="drawtext=fontfile=$FONT:textfile=$VISUAL_DIR/game.txt:fontcolor=white:fontsize=60:x=86:y=142:shadowcolor=black@0.5:shadowx=1:shadowy=2,"
         DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/hook.txt:fontcolor=0xF0F1EA:fontsize=27:x=90:y=232:shadowcolor=black@0.45:shadowx=1:shadowy=1"
         if [[ -s "$VISUAL_DIR/publisher-disclaimer.txt" ]]; then
-          DECOR+=",drawbox=x=54:y=1500:w=972:h=330:color=0x080D13@0.88:t=fill,"
-          DECOR+="drawbox=x=54:y=1500:w=6:h=330:color=0xB7F36B@0.98:t=fill,"
-          DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/publisher-disclaimer.txt:fontcolor=white:fontsize=16:line_spacing=3:x=76:y=1520:shadowcolor=black@0.35:shadowx=1:shadowy=1"
+          # Put the legal notice below the opening title, not behind the dialogue captions.
+          # It is visible at the beginning, then clears the gameplay after 3.5 seconds.
+          DECOR+=",drawbox=x=54:y=350:w=972:h=220:color=0x080D13@0.94:t=fill:enable='lt(t,3.5)',"
+          DECOR+="drawbox=x=54:y=350:w=7:h=220:color=0xB7F36B@0.98:t=fill:enable='lt(t,3.5)',"
+          DECOR+="drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile=$VISUAL_DIR/publisher-disclaimer.txt:fontcolor=white:fontsize=18:line_spacing=5:x=78:y=371:shadowcolor=black@0.35:shadowx=1:shadowy=1:enable='lt(t,3.5)'"
         fi
       fi
       DECOR+=",drawbox=x=54:y=1276:w=650:h=82:color=0x080D13@0.58:t=fill,"
