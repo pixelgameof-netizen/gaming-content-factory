@@ -312,3 +312,4 @@ jobs:
           if-no-files-found: error
 
 # Queue poll can also be triggered by renderer maintenance commits.
+# Preview jobs remain private and await an owner decision; this workflow never publishes to social platforms.
